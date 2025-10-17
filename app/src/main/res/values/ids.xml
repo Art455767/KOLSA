@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="radioGroup" type="id" />
+    <item name="btnClear" type="id" />
+    <item name="btnApply" type="id" />
+    <item name="radioTraining" type="id" />
+    <item name="radioLive" type="id" />
+    <item name="radioComplex" type="id" />
+    <item name="emptyState" type="id" />
+    <item name="recyclerView" type="id" />
+    <item name="toolbar" type="id" />
+    <item name="tvWorkoutTitle" type="id" />
+    <item name="tvWorkoutType" type="id" />
+    <item name="tvWorkoutDuration" type="id" />
+    <item name="tvWorkoutDescription" type="id" />
+    <item name="filterTraining" type="id" />
+</resources>
