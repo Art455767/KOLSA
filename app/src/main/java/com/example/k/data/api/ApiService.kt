@@ -8,7 +8,6 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
 
-
 interface ApiService {
     @GET("get_workouts")
     suspend fun getWorkouts(): Response<List<Workout>>

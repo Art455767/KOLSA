@@ -7,7 +7,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.example.k.R
-import com.example.k.data.models.Workout
+import com.example.k.domain.models.Workout
 
 class WorkoutsAdapter(
     private var workouts: List<Workout>,
@@ -31,12 +31,20 @@ class WorkoutsAdapter(
         val workout = workouts[position]
 
         holder.title.text = workout.title
-        holder.type.text = workout.getTypeName()
+        holder.type.text = getTypeName(workout.type)
         holder.duration.text = workout.duration
         holder.description.text = workout.description ?: "Описание отсутствует"
 
         holder.itemView.setOnClickListener {
             onItemClick(workout)
+        }
+    }
+
+    private fun getTypeName(type: com.example.k.domain.models.WorkoutType): String {
+        return when (type) {
+            com.example.k.domain.models.WorkoutType.WORKOUT -> "Тренировка"
+            com.example.k.domain.models.WorkoutType.LIVE -> "Эфир"
+            com.example.k.domain.models.WorkoutType.COMPLEX -> "Комплекс"
         }
     }
 

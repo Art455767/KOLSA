@@ -1,57 +1,52 @@
 package com.example.k.presentation.screens
 
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.k.data.models.ApiResult
-import com.example.k.data.models.Workout
-import com.example.k.data.repository.WorkoutRepository
+import com.example.k.domain.models.Workout
+import com.example.k.domain.usecase.GetVideoUrlUseCase
+import com.example.k.domain.usecase.GetWorkoutByIdUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-class PlayerViewModel(
-    private val repository: WorkoutRepository,
-    private val workoutId: Int
+@HiltViewModel
+class PlayerViewModel @Inject constructor(
+    private val getWorkoutByIdUseCase: GetWorkoutByIdUseCase,
+    private val getVideoUrlUseCase: GetVideoUrlUseCase
 ) : ViewModel() {
 
-    private val _workoutDetails = MutableLiveData<Workout?>()
-    val workoutDetails: LiveData<Workout?> get() = _workoutDetails
+    private val _workoutDetails = MutableStateFlow<Workout?>(null)
+    val workoutDetails: StateFlow<Workout?> = _workoutDetails.asStateFlow()
 
-    private val _videoUrl = MutableLiveData<ApiResult<String>>()
-    val videoUrl: LiveData<ApiResult<String>> get() = _videoUrl
+    private val _videoUrl = MutableStateFlow<Result<String>?>(null)
+    val videoUrl: StateFlow<Result<String>?> = _videoUrl.asStateFlow()
 
-    private val _loading = MutableLiveData<Boolean>()
-    val loading: LiveData<Boolean> get() = _loading
+    private val _loading = MutableStateFlow(false)
+    val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
-    init {
-        loadWorkoutDetailsAndVideo()
-    }
-
-    private fun loadWorkoutDetailsAndVideo() {
-
+    fun loadWorkoutDetails(workoutId: Int) {
         _loading.value = true
 
         viewModelScope.launch {
-            when (val workoutResult = repository.getWorkoutById(workoutId)) {
-                is ApiResult.Success -> {
-                    _workoutDetails.value = workoutResult.data
-                }
-                is ApiResult.Failure -> {
-                    _videoUrl.value = ApiResult.Failure(workoutResult.exception)
-                }
+            getWorkoutByIdUseCase(workoutId).onSuccess { workout ->
+                _workoutDetails.value = workout
+                loadVideoUrl(workoutId)
+            }.onFailure { exception ->
+                _loading.value = false
+                _videoUrl.value = Result.failure(exception)
             }
+        }
+    }
 
-            when (val videoResult = repository.getVideoUrl(workoutId)) {
-                is ApiResult.Success -> {
-                    _videoUrl.value = ApiResult.Success(videoResult.data)
-                }
-                is ApiResult.Failure -> {
-                    if (_videoUrl.value == null) {
-                        _videoUrl.value = ApiResult.Failure(videoResult.exception)
-                    }
-                }
-            }
-
+    private suspend fun loadVideoUrl(workoutId: Int) {
+        getVideoUrlUseCase(workoutId).onSuccess { url ->
+            _videoUrl.value = Result.success(url)
+            _loading.value = false
+        }.onFailure { exception ->
+            _videoUrl.value = Result.failure(exception)
             _loading.value = false
         }
     }

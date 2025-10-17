@@ -9,11 +9,16 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.k.R
-import com.example.k.data.models.ApiResult
 import com.example.k.data.player.VideoPlayerManager
 import com.google.android.exoplayer2.ui.PlayerView
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
+@AndroidEntryPoint
 class PlayerFragment : Fragment() {
 
     private lateinit var playerView: PlayerView
@@ -23,11 +28,7 @@ class PlayerFragment : Fragment() {
     private lateinit var tvDuration: TextView
     private lateinit var tvDescription: TextView
 
-    private val viewModel: PlayerViewModel by viewModels {
-        PlayerViewModelFactory(
-            workoutId = arguments?.getInt(ARG_WORKOUT_ID) ?: -1
-        )
-    }
+    private val viewModel: PlayerViewModel by viewModels()
 
     private lateinit var videoPlayerManager: VideoPlayerManager
 
@@ -58,34 +59,56 @@ class PlayerFragment : Fragment() {
             true
         }
 
+        val workoutId = arguments?.getInt(ARG_WORKOUT_ID) ?: -1
+        viewModel.loadWorkoutDetails(workoutId)
+
         setupObservers()
     }
 
     private fun setupObservers() {
-        viewModel.workoutDetails.observe(viewLifecycleOwner) { workout ->
-            workout?.let {
-                tvTitle.text = it.title
-                tvType.text = it.getTypeName()
-                tvDuration.text = it.duration
-                tvDescription.text = it.description ?: "Описание отсутствует"
-            }
-        }
-
-        viewModel.videoUrl.observe(viewLifecycleOwner) { result ->
-            when (result) {
-                is ApiResult.Success -> {
-                    progressBar.visibility = View.GONE
-                    videoPlayerManager.initializePlayer(playerView, result.data)
-                }
-                is ApiResult.Failure -> {
-                    progressBar.visibility = View.GONE
-                    Toast.makeText(requireContext(), result.exception.message, Toast.LENGTH_LONG).show()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.workoutDetails.collect { workout ->
+                    workout?.let {
+                        tvTitle.text = it.title
+                        tvType.text = getTypeName(it.type)
+                        tvDuration.text = it.duration
+                        tvDescription.text = it.description ?: "Описание отсутствует"
+                    }
                 }
             }
         }
 
-        viewModel.loading.observe(viewLifecycleOwner) { isLoading ->
-            progressBar.visibility = if (isLoading) View.VISIBLE else View.GONE
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.videoUrl.collect { result ->
+                    result?.let {
+                        it.onSuccess { videoUrl ->
+                            progressBar.visibility = View.GONE
+                            videoPlayerManager.initializePlayer(playerView, videoUrl)
+                        }.onFailure { exception ->
+                            progressBar.visibility = View.GONE
+                            Toast.makeText(requireContext(), exception.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.loading.collect { isLoading ->
+                    progressBar.visibility = if (isLoading) View.VISIBLE else View.GONE
+                }
+            }
+        }
+    }
+
+    private fun getTypeName(type: com.example.k.domain.models.WorkoutType): String {
+        return when (type) {
+            com.example.k.domain.models.WorkoutType.WORKOUT -> "Тренировка"
+            com.example.k.domain.models.WorkoutType.LIVE -> "Эфир"
+            com.example.k.domain.models.WorkoutType.COMPLEX -> "Комплекс"
         }
     }
 

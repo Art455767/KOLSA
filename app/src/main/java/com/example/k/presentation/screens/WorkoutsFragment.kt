@@ -1,7 +1,6 @@
 package com.example.k.presentation.screens
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
@@ -16,12 +15,17 @@ import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.k.R
-import com.example.k.data.api.ApiService
-import com.example.k.data.repository.WorkoutRepository
+import com.example.k.presentation.dialogs.FilterBottomSheet
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
+@AndroidEntryPoint
 class WorkoutsFragment : Fragment() {
 
     private lateinit var recyclerView: RecyclerView
@@ -30,13 +34,7 @@ class WorkoutsFragment : Fragment() {
     private lateinit var toolbar: Toolbar
     private lateinit var adapter: WorkoutsAdapter
 
-    private val viewModel: WorkoutsViewModel by viewModels {
-        WorkoutsViewModelFactory(
-            WorkoutRepository(
-                ApiService.Companion.create()
-            )
-        )
-    }
+    private val viewModel: WorkoutsViewModel by viewModels()
 
     @SuppressLint("MissingInflatedId")
     override fun onCreateView(
@@ -76,19 +74,34 @@ class WorkoutsFragment : Fragment() {
     }
 
     private fun setupObservers() {
-        viewModel.filteredWorkouts.observe(viewLifecycleOwner) { workouts ->
-            adapter.updateData(workouts)
-            updateEmptyState(workouts.isEmpty())
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Observe filteredWorkouts StateFlow
+                viewModel.filteredWorkouts.collect { workouts ->
+                    adapter.updateData(workouts)
+                    updateEmptyState(workouts.isEmpty())
+                }
+            }
         }
 
-        viewModel.loading.observe(viewLifecycleOwner) { isLoading ->
-            progressBar.visibility = if (isLoading) ProgressBar.VISIBLE else ProgressBar.GONE
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Observe loading StateFlow
+                viewModel.loading.collect { isLoading ->
+                    progressBar.visibility = if (isLoading) View.VISIBLE else View.GONE
+                }
+            }
         }
 
-        viewModel.error.observe(viewLifecycleOwner) { error ->
-            error?.let {
-                Toast.makeText(requireContext(), error, Toast.LENGTH_LONG).show()
-                viewModel.clearError()
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Observe error StateFlow
+                viewModel.error.collect { error ->
+                    error?.let {
+                        Toast.makeText(requireContext(), it, Toast.LENGTH_LONG).show()
+                        viewModel.clearError()
+                    }
+                }
             }
         }
     }
@@ -116,31 +129,22 @@ class WorkoutsFragment : Fragment() {
 
         val filterItem = menu.findItem(R.id.action_filter)
         filterItem.setOnMenuItemClickListener {
-            showFilterDialog()
+            showFilterBottomSheet()
             true
         }
     }
 
-    private fun showFilterDialog() {
-        val types = arrayOf("Все", "Тренировка", "Эфир", "Комплекс")
-        AlertDialog.Builder(requireContext())
-            .setTitle("Фильтр по типу")
-            .setItems(types) { _, which ->
-                val type = when(which) {
-                    0 -> null
-                    1 -> 1
-                    2 -> 2
-                    3 -> 3
-                    else -> null
-                }
-                viewModel.setFilter(type)
-            }
-            .show()
+    private fun showFilterBottomSheet() {
+        val filterBottomSheet = FilterBottomSheet()
+        filterBottomSheet.setOnFilterSelectedListener { type ->
+            viewModel.setFilter(type?.id) // Convert WorkoutType to Int
+        }
+        filterBottomSheet.show(parentFragmentManager, "FilterBottomSheet")
     }
 
     private fun updateEmptyState(isEmpty: Boolean) {
-        emptyState.visibility = if (isEmpty) TextView.VISIBLE else TextView.GONE
-        recyclerView.visibility = if (isEmpty) RecyclerView.GONE else RecyclerView.VISIBLE
+        emptyState.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        recyclerView.visibility = if (isEmpty) View.GONE else View.VISIBLE
     }
 
     companion object {

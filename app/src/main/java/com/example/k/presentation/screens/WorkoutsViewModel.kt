@@ -1,27 +1,32 @@
 package com.example.k.presentation.screens
 
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.k.data.models.ApiResult
-import com.example.k.data.models.Workout
-import com.example.k.data.repository.WorkoutRepository
+import com.example.k.domain.models.Workout
+import com.example.k.domain.usecase.GetWorkoutsUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-class WorkoutsViewModel(private val repository: WorkoutRepository) : ViewModel() {
+@HiltViewModel
+class WorkoutsViewModel @Inject constructor(
+    private val getWorkoutsUseCase: GetWorkoutsUseCase
+) : ViewModel() {
 
-    private val _workouts = MutableLiveData<List<Workout>>()
-    val workouts: LiveData<List<Workout>> = _workouts
+    private val _workouts = MutableStateFlow<List<Workout>>(emptyList())
+    val workouts: StateFlow<List<Workout>> = _workouts.asStateFlow()
 
-    private val _filteredWorkouts = MutableLiveData<List<Workout>>()
-    val filteredWorkouts: LiveData<List<Workout>> = _filteredWorkouts
+    private val _filteredWorkouts = MutableStateFlow<List<Workout>>(emptyList())
+    val filteredWorkouts: StateFlow<List<Workout>> = _filteredWorkouts.asStateFlow()
 
-    private val _loading = MutableLiveData<Boolean>()
-    val loading: LiveData<Boolean> = _loading
+    private val _loading = MutableStateFlow(false)
+    val loading: StateFlow<Boolean> = _loading.asStateFlow()
 
-    private val _error = MutableLiveData<String?>()
-    val error: LiveData<String?> = _error
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
 
     private var allWorkouts: List<Workout> = emptyList()
     private var currentFilter: Int? = null
@@ -36,16 +41,13 @@ class WorkoutsViewModel(private val repository: WorkoutRepository) : ViewModel()
         _error.value = null
 
         viewModelScope.launch {
-            when (val result = repository.getWorkouts()) {
-                is ApiResult.Success -> {
-                    allWorkouts = result.data
-                    applyFilters()
-                    _loading.value = false
-                }
-                is ApiResult.Failure -> {
-                    _error.value = result.exception.message
-                    _loading.value = false
-                }
+            getWorkoutsUseCase().onSuccess { workouts ->
+                allWorkouts = workouts
+                applyFilters()
+                _loading.value = false
+            }.onFailure { exception ->
+                _error.value = exception.message
+                _loading.value = false
             }
         }
     }
@@ -64,7 +66,7 @@ class WorkoutsViewModel(private val repository: WorkoutRepository) : ViewModel()
         var filtered = allWorkouts
 
         currentFilter?.let { type ->
-            filtered = filtered.filter { it.type == type }
+            filtered = filtered.filter { it.type.id == type }
         }
 
         if (currentSearchQuery.isNotEmpty()) {
